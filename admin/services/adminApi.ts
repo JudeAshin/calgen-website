@@ -11,6 +11,8 @@ export interface AdminApiOptions {
   auth?: boolean;
   headers?: Record<string, string>;
   body?: unknown;
+  /** 'text' returns the raw body (CSV exports); default parses JSON. */
+  responseType?: 'json' | 'text';
 }
 
 export interface AdminApiError {
@@ -39,7 +41,7 @@ export async function apiRequest<T = unknown>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   options: AdminApiOptions = {},
 ): Promise<T> {
-  const { auth = true, headers = {}, body } = options;
+  const { auth = true, headers = {}, body, responseType = 'json' } = options;
 
   const isFormData = body instanceof FormData;
   const requestHeaders: Record<string, string> = {
@@ -83,6 +85,10 @@ export async function apiRequest<T = unknown>(
       /* response had no JSON body */
     }
     throw { message, status: res.status } as AdminApiError;
+  }
+
+  if (responseType === 'text') {
+    return (await res.text()) as unknown as T;
   }
 
   try {

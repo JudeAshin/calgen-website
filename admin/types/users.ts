@@ -57,6 +57,7 @@ export interface User {
   rating?: number | string | null;
     total_ratings?: number;
   host?: HostDetails;
+  is_banned?: boolean;
 }
 
 export interface UsersResponse {
@@ -76,4 +77,59 @@ export interface UserQueryParams {
   gender?: string;
   page?: number;
   limit?: number;
+}
+
+export interface UserCallRow {
+  id: string;
+  status: string;
+  created_at: string;
+  duration_seconds: number;
+  billable_minutes: number;
+  coins_deducted: number;
+  host_earned: number;
+  ended_reason: string | null;
+  caller_name: string | null;
+  host_name: string | null;
+}
+
+export interface UserWalletTx {
+  id: string;
+  type: string;
+  amount: number;
+  note: string | null;
+  call_id: string | null;
+  created_at: string;
+}
+
+export interface UserDetailResponse {
+  success: boolean;
+  user: User & { overall_rating?: string | number; referral_code?: string | null };
+  host: {
+    id: string;
+    languages?: string[];
+    verification_status?: string;
+    is_online?: boolean;
+    avg_rating?: number | string;
+    total_calls?: number;
+    rate_per_min?: number | string;
+    coin_per_minute?: number | string;
+  } | null;
+  wallet: { coins: number; pearls: number; earnings: number };
+  ban: { is_banned: boolean; ban_message: string | null; banned_since: string | null };
+  stats: {
+    reports_received: number;
+    calls_total: number;
+    calls_completed: number;
+    talk_minutes: number;
+    coins_spent: number;
+    host_earned: number;
+  };
+  recent_calls: UserCallRow[];
+  recent_wallet_transactions: UserWalletTx[];
+}
+
+export interface PagedResponse<T> {
+  success: boolean;
+  data: T[];
+  pagination: Pagination;
 }

@@ -109,20 +109,6 @@ function escapeCsv(value: unknown): string {
   return str;
 }
 
-function downloadCsv(filename: string, headers: string[], rows: (string | number | undefined)[][]) {
-  const csv = [
-    headers.map(escapeCsv).join(','),
-    ...rows.map((row) => row.map(escapeCsv).join(',')),
-  ].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 export function UsersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -344,53 +330,25 @@ export function UsersContent() {
     setDrawerOpen(true);
   };
 
-  const handleExportCsv = () => {
-    if (users.length === 0) return;
+  const [exporting, setExporting] = useState(false);
 
-    if (type === 'caller' || (type === 'all' && users.every((u) => u.user_type === 'caller'))) {
-      const headers = ['Name', 'Username', 'Phone', 'Email', 'Languages', 'XP', 'Level', 'Rating', 'Created Date'];
-      const rows = users.map((u) => [
-        u.name,
-        u.username,
-        u.phone,
-        u.email,
-        (u.preferred_languages ?? []).join('; '),
-        u.xp,
-        u.level,
-        u.rating ?? '',
-        formatDate(u.created_at),
-      ]);
-      downloadCsv('callers.csv', headers, rows);
-    } else if (type === 'host' || (type === 'all' && users.every((u) => u.user_type === 'host'))) {
-      const headers = ['Name', 'Username', 'Phone', 'Email', 'Languages', 'Base Caller Rate', 'Base Host Rate', 'Coin Per Minute', 'Rating', 'Total Calls', 'Online Status', 'Verification Status', 'Created Date'];
-      const rows = users.map((u) => [
-        u.name,
-        u.username,
-        u.phone,
-        u.email,
-        (u.host?.languages ?? u.preferred_languages ?? []).join('; '),
-        u.host?.base_caller_rate,
-        u.host?.base_host_rate,
-        u.host?.coin_per_minute,
-        u.host?.avg_rating ?? u.rating ?? '',
-        u.host?.total_calls,
-        u.host?.is_online ? 'Online' : 'Offline',
-        u.host?.verification_status,
-        formatDate(u.created_at),
-      ]);
-      downloadCsv('hosts.csv', headers, rows);
-    } else {
-      const headers = ['Name', 'Username', 'Type', 'Phone', 'Email', 'Languages', 'Created Date'];
-      const rows = users.map((u) => [
-        u.name,
-        u.username,
-        u.user_type,
-        u.phone,
-        u.email,
-        (u.preferred_languages ?? []).join('; '),
-        formatDate(u.created_at),
-      ]);
-      downloadCsv('users.csv', headers, rows);
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const csv = await usersService.exportUsersCsv(queryParams);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `calgen-users-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError((e as { message?: string })?.message ?? 'Export failed');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -426,10 +384,10 @@ export function UsersContent() {
           </button>
           <button
             onClick={handleExportCsv}
-            disabled={users.length === 0}
+            disabled={users.length === 0 || exporting}
             className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
           >
-            <Download className="h-4 w-4" />
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Export CSV
           </button>
         </div>
@@ -740,12 +698,21 @@ export function UsersContent() {
         user={selectedUser}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        onChanged={() => fetchUsers(true)}
       />
     </div>
   );
 }
 
 /* ---------- Sub-components ---------- */
+
+function BannedBadge() {
+  return (
+    <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-[0.65rem] font-semibold text-red-600">
+      Banned
+    </span>
+  );
+}
 
 function SummaryCard({
   icon: Icon,
@@ -876,7 +843,10 @@ function UserTableRow({
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-slate-900">{user.name}</p>
+            <p className="truncate text-sm font-medium text-slate-900">
+              {user.name}
+              {user.is_banned && <BannedBadge />}
+            </p>
             {user.username && <p className="truncate text-xs text-slate-400">@{user.username}</p>}
           </div>
         </div>
@@ -998,7 +968,10 @@ function UserMobileCard({
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {user.name}
+              {user.is_banned && <BannedBadge />}
+            </p>
             {user.username && <p className="truncate text-xs text-slate-400">@{user.username}</p>}
             <div className="mt-1">
               <TypeBadge type={user.user_type} />

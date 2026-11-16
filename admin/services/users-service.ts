@@ -1,5 +1,12 @@
 import { adminApi } from '@/admin/services/adminApi';
-import type { UserQueryParams, UsersResponse } from '@/admin/types/users';
+import type {
+  PagedResponse,
+  UserCallRow,
+  UserDetailResponse,
+  UserQueryParams,
+  UsersResponse,
+  UserWalletTx,
+} from '@/admin/types/users';
 
 function buildQuery(params: UserQueryParams): string {
   const query = new URLSearchParams();
@@ -27,5 +34,33 @@ function buildQuery(params: UserQueryParams): string {
 export const usersService = {
   getUsers(params: UserQueryParams): Promise<UsersResponse> {
     return adminApi<UsersResponse>(`/users${buildQuery(params)}`, 'GET');
+  },
+
+  getUserDetail(id: string): Promise<UserDetailResponse> {
+    return adminApi<UserDetailResponse>(`/users/${encodeURIComponent(id)}`, 'GET');
+  },
+
+  getUserCalls(id: string, page = 1, limit = 10): Promise<PagedResponse<UserCallRow>> {
+    return adminApi(`/users/${encodeURIComponent(id)}/calls?page=${page}&limit=${limit}`, 'GET');
+  },
+
+  getUserWalletTransactions(id: string, page = 1, limit = 10): Promise<PagedResponse<UserWalletTx>> {
+    return adminApi(`/users/${encodeURIComponent(id)}/wallet-transactions?page=${page}&limit=${limit}`, 'GET');
+  },
+
+  banUser(id: string, reason?: string) {
+    return adminApi<{ success: boolean }>(`/users/${encodeURIComponent(id)}/ban`, 'POST', {
+      body: { reason: reason?.trim() || undefined },
+    });
+  },
+
+  unbanUser(id: string) {
+    return adminApi<{ success: boolean }>(`/users/${encodeURIComponent(id)}/unban`, 'POST');
+  },
+
+  /** CSV of every user matching the filters (not just the visible page). */
+  exportUsersCsv(params: UserQueryParams): Promise<string> {
+    const { page: _page, limit: _limit, ...filters } = params;
+    return adminApi<string>(`/users/export${buildQuery(filters)}`, 'GET', { responseType: 'text' });
   },
 };

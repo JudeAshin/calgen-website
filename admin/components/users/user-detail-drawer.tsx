@@ -1,13 +1,17 @@
 'use client';
 
-import { X, Star, Phone, Mail, Calendar, Globe, Award, Zap, TrendingUp, Wifi, BadgeCheck, ShieldCheck, IndianRupee, Clock } from 'lucide-react';
-import type { User } from '@/admin/types/users';
+import { useCallback, useEffect, useState } from 'react';
+import { X, Ban, ShieldOff, Loader2, Wallet, PhoneCall, Receipt, Star, Phone, Mail, Calendar, Globe, Award, Zap, TrendingUp, Wifi, BadgeCheck, ShieldCheck, IndianRupee, Clock } from 'lucide-react';
+import type { User, UserDetailResponse } from '@/admin/types/users';
+import { usersService } from '@/admin/services/users-service';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 
 interface UserDetailDrawerProps {
   user: User | null;
   open: boolean;
   onClose: () => void;
+  /** Called after a ban/unban so the list can refresh. */
+  onChanged?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -85,7 +89,85 @@ function VerificationBadge({ status }: { status?: string }) {
   );
 }
 
-export function UserDetailDrawer({ user, open, onClose }: UserDetailDrawerProps) {
+const nf = new Intl.NumberFormat('en-IN');
+
+function fmtDateTime(v?: string | null) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return isNaN(d.getTime())
+    ? v
+    : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+const CREDIT_TYPES = new Set([
+  'HOST_EARNING',
+  'STICKER_HOST_EARNING',
+  'COIN_PURCHASE',
+  'REFUND',
+  'REFERRAL_WELCOME_BONUS',
+  'REFERRAL_REWARD',
+]);
+
+function Section({ title, icon: Icon, children }: { title: string; icon: typeof Phone; children: React.ReactNode }) {
+  return (
+    <div className="mb-1 mt-4 rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-3">
+      <div className="mb-3 flex items-center gap-2">
+        <Icon className="h-4 w-4 text-slate-400" />
+        <p className="text-xs font-medium text-slate-400">{title}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function UserDetailDrawer({ user, open, onClose, onChanged }: UserDetailDrawerProps) {
+  const [detail, setDetail] = useState<UserDetailResponse | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [banOpen, setBanOpen] = useState(false);
+  const [banReason, setBanReason] = useState('');
+  const [acting, setActing] = useState(false);
+
+  const userId = user?.id;
+
+  const loadDetail = useCallback(async () => {
+    if (!userId) return;
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      setDetail(await usersService.getUserDetail(userId));
+    } catch (e) {
+      setDetailError((e as { message?: string })?.message ?? 'Could not load details');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    setDetail(null);
+    setBanOpen(false);
+    setBanReason('');
+    if (open && userId) loadDetail();
+  }, [open, userId, loadDetail]);
+
+  const applyBan = async (ban: boolean) => {
+    if (!userId) return;
+    setActing(true);
+    setDetailError(null);
+    try {
+      if (ban) await usersService.banUser(userId, banReason);
+      else await usersService.unbanUser(userId);
+      setBanOpen(false);
+      setBanReason('');
+      await loadDetail();
+      onChanged?.();
+    } catch (e) {
+      setDetailError((e as { message?: string })?.message ?? 'Action failed');
+    } finally {
+      setActing(false);
+    }
+  };
+
   if (!user) return null;
 
   const isHost = user.user_type === 'host';
@@ -151,6 +233,167 @@ export function UserDetailDrawer({ user, open, onClose }: UserDetailDrawerProps)
               )}
             </div>
           </div>
+
+          {detailError && (
+            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{detailError}</div>
+          )}
+
+          {/* Ban status + action */}
+          <div
+            className={`mb-1 rounded-xl border px-4 py-3 ${
+              detail?.ban.is_banned ? 'border-red-200 bg-red-50' : 'border-slate-100 bg-slate-50/50'
+            }`}
+          >
+            {detailLoading && !detail ? (
+              <Loader2 className="mx-auto h-4 w-4 animate-spin text-slate-400" />
+            ) : detail ? (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className={`text-sm font-semibold ${detail.ban.is_banned ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {detail.ban.is_banned ? 'Account banned' : 'Account in good standing'}
+                    </p>
+                    {detail.ban.is_banned && detail.ban.ban_message && (
+                      <p className="mt-0.5 text-xs text-red-600">{detail.ban.ban_message}</p>
+                    )}
+                    {detail.stats.reports_received > 0 && (
+                      <p className="mt-0.5 text-xs text-slate-500">{detail.stats.reports_received} report(s) received</p>
+                    )}
+                  </div>
+                  {detail.ban.is_banned ? (
+                    <button
+                      onClick={() => applyBan(false)}
+                      disabled={acting}
+                      className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+                    >
+                      {acting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldOff className="h-3.5 w-3.5" />}
+                      Unban
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setBanOpen((v) => !v)}
+                      className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Ban
+                    </button>
+                  )}
+                </div>
+                {banOpen && !detail.ban.is_banned && (
+                  <div className="mt-3 space-y-2">
+                    <textarea
+                      value={banReason}
+                      onChange={(e) => setBanReason(e.target.value)}
+                      maxLength={500}
+                      rows={2}
+                      placeholder="Message shown to the user (optional)"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-300"
+                    />
+                    <p className="text-xs text-slate-500">The user is signed out of the app immediately and sees this message on login.</p>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        onClick={() => setBanOpen(false)}
+                        className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-white"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => applyBan(true)}
+                        disabled={acting}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {acting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Confirm ban
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+
+          {detail && (
+            <>
+              <Section title="Wallet" icon={Wallet}>
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">{nf.format(detail.wallet.coins)}</p>
+                    <p className="text-xs text-slate-400">Coins</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">{nf.format(detail.wallet.pearls)}</p>
+                    <p className="text-xs text-slate-400">Pearls</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">₹{nf.format(detail.wallet.earnings)}</p>
+                    <p className="text-xs text-slate-400">Earnings</p>
+                  </div>
+                </div>
+              </Section>
+
+              <Section title="Call activity" icon={PhoneCall}>
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">{detail.stats.calls_total}</p>
+                    <p className="text-xs text-slate-400">Calls</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">{nf.format(detail.stats.talk_minutes)}</p>
+                    <p className="text-xs text-slate-400">Minutes</p>
+                  </div>
+                  <div className="rounded-lg bg-white p-3">
+                    <p className="text-lg font-bold text-slate-900">
+                      {nf.format(isHost ? detail.stats.host_earned : detail.stats.coins_spent)}
+                    </p>
+                    <p className="text-xs text-slate-400">{isHost ? 'Earned' : 'Coins spent'}</p>
+                  </div>
+                </div>
+                {detail.recent_calls.length > 0 ? (
+                  <ul className="mt-3 divide-y divide-slate-100 rounded-lg bg-white">
+                    {detail.recent_calls.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-700">
+                            {isHost ? c.caller_name || 'Caller' : c.host_name || 'Host'}
+                          </p>
+                          <p className="text-slate-400">{fmtDateTime(c.created_at)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-medium capitalize text-slate-700">{c.status}</p>
+                          <p className="text-slate-400">{c.billable_minutes} min</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-center text-xs text-slate-400">No calls yet</p>
+                )}
+              </Section>
+
+              <Section title="Recent wallet activity" icon={Receipt}>
+                {detail.recent_wallet_transactions.length > 0 ? (
+                  <ul className="divide-y divide-slate-100 rounded-lg bg-white">
+                    {detail.recent_wallet_transactions.map((t) => {
+                      const credit = CREDIT_TYPES.has(t.type);
+                      return (
+                        <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-700">{t.type.replace(/_/g, ' ').toLowerCase()}</p>
+                            <p className="text-slate-400">{fmtDateTime(t.created_at)}</p>
+                          </div>
+                          <span className={`font-semibold ${credit ? 'text-emerald-600' : 'text-slate-700'}`}>
+                            {credit ? '+' : '−'}{nf.format(t.amount)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-center text-xs text-slate-400">No wallet activity</p>
+                )}
+              </Section>
+            </>
+          )}
 
           {/* Contact info */}
           <div className="mb-1 divide-y divide-slate-50 rounded-xl border border-slate-100 bg-slate-50/50 px-4">

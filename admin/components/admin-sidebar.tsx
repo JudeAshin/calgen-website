@@ -36,8 +36,10 @@ export function AdminSidebar() {
   const { logout } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Compare whole path segments: '/admin/coins' must not light up for '/admin/coins-purchased'.
+  const path = pathname.replace(/\/+$/, '') || '/';
   const isActive = (href: string) =>
-    href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
+    href === '/admin' ? path === '/admin' : path === href || path.startsWith(`${href}/`);
 
   const handleLogout = async () => {
     await logout();

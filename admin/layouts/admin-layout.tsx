@@ -12,6 +12,7 @@ const TITLES: Record<string, string> = {
   '/admin/logos': 'Logos',
   '/admin/reports': 'Reports',
   '/admin/coins': 'Coins',
+  '/admin/kyc': 'Host KYC',
   '/admin/host-kyc': 'Host KYC',
   '/admin/withdrawals': 'Withdrawals',
   '/admin/coins-purchased': 'Coins Purchased',
@@ -22,9 +23,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { isLoading } = useAdminAuth();
 
-  const title = Object.entries(TITLES).find(([href]) =>
-    href === '/admin' ? pathname === '/admin' : pathname.startsWith(href),
-  )?.[1] ?? 'Dashboard';
+  const path = pathname.replace(/\/+$/, '') || '/';
+  const title =
+    Object.entries(TITLES).find(([href]) =>
+      href === '/admin' ? path === '/admin' : path === href || path.startsWith(`${href}/`),
+    )?.[1] ?? 'Dashboard';
 
   if (isLoading) {
     return (

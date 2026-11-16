@@ -1,14 +1,7 @@
 'use client';
 
-import { ShoppingBag } from 'lucide-react';
-import { ModulePlaceholder } from '@/admin/components/module-placeholder';
+import { PurchasesContent } from '@/admin/components/purchases/purchases-content';
 
 export default function CoinsPurchasedPage() {
-  return (
-    <ModulePlaceholder
-      title="Coins Purchased"
-      description="Monitor caller coin purchase transactions"
-      icon={ShoppingBag}
-    />
-  );
+  return <PurchasesContent />;
 }

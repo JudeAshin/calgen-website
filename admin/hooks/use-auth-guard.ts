@@ -11,7 +11,8 @@ export function useAuthGuard() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!isAuthenticated && pathname.startsWith('/admin') && pathname !== '/admin/login') {
+    const path = pathname.replace(/\/+$/, '');
+    if (!isAuthenticated && path.startsWith('/admin') && path !== '/admin/login') {
       router.replace('/admin/login');
     }
   }, [isAuthenticated, isLoading, pathname, router]);

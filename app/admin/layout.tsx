@@ -8,7 +8,8 @@ import { useAuthGuard } from '@/admin/hooks/use-auth-guard';
 
 function AdminGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const isLogin = pathname === '/admin/login';
+  // trailingSlash is on, so the pathname arrives as '/admin/login/'.
+  const isLogin = pathname.replace(/\/+$/, '') === '/admin/login';
   const { isLoading } = useAuthGuard();
 
   if (isLogin) {

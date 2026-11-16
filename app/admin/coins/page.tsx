@@ -1,14 +1,7 @@
 'use client';
 
-import { Coins } from 'lucide-react';
-import { ModulePlaceholder } from '@/admin/components/module-placeholder';
+import { CoinsContent } from '@/admin/components/coins/coins-content';
 
 export default function CoinsPage() {
-  return (
-    <ModulePlaceholder
-      title="Coins"
-      description="Manage coin packages, pricing, and discounts"
-      icon={Coins}
-    />
-  );
+  return <CoinsContent />;
 }

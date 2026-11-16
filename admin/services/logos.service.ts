@@ -1,4 +1,4 @@
-import { adminAuthService } from '@/admin/services/auth-service';
+import { apiRequest } from '@/admin/services/adminApi';
 import type {
   AppLogoState,
   CreateSchedulePayload,
@@ -7,75 +7,14 @@ import type {
   UpdateSchedulePayload,
 } from '@/admin/types/logos';
 
-const LOGO_API_URL = 'https://api.caligen.tech/festival-logo';
+const logoApi_PREFIX = '/festival-logo';
 
-async function logoApi<T = unknown>(
+function logoApi<T = unknown>(
   path: string,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   body?: unknown,
 ): Promise<T> {
-  const token = adminAuthService.getToken();
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  let res: Response;
-
-  try {
-    res = await fetch(`${LOGO_API_URL}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw {
-      message: 'Network error. Please check your connection.',
-      status: 0,
-    };
-  }
-
-  if (res.status === 401) {
-    adminAuthService.clearSession();
-
-    if (typeof window !== 'undefined') {
-      window.location.assign('/admin/login');
-    }
-
-    throw {
-      message: 'Session expired. Please sign in again.',
-      status: 401,
-    };
-  }
-
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-
-    try {
-      const data = await res.json();
-
-      if (data?.message) {
-        message = data.message;
-      }
-    } catch {
-      // No JSON response
-    }
-
-    throw {
-      message,
-      status: res.status,
-    };
-  }
-
-  try {
-    return (await res.json()) as T;
-  } catch {
-    return undefined as unknown as T;
-  }
+  return apiRequest<T>(`${logoApi_PREFIX}${path}`, method, { body });
 }
 
 export const logosService = {

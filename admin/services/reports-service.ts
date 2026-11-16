@@ -1,4 +1,4 @@
-import { adminAuthService } from '@/admin/services/auth-service';
+import { apiRequest } from '@/admin/services/adminApi';
 
 import type {
   Report,
@@ -9,81 +9,14 @@ import type {
   BannedUsersResponse,
 } from '@/admin/types/reports';
 
-const REPORT_API_URL =
-  'https://api.caligen.tech/reports';
+const reportApi_PREFIX = '/reports';
 
-async function reportApi<T = unknown>(
+function reportApi<T = unknown>(
   path: string,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   body?: unknown,
 ): Promise<T> {
-  const token = adminAuthService.getToken();
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  let res: Response;
-
-  try {
-    res = await fetch(`${REPORT_API_URL}${path}`, {
-      method,
-      headers,
-      body:
-        body !== undefined
-          ? JSON.stringify(body)
-          : undefined,
-    });
-  } catch {
-    throw {
-      message: 'Network error. Please check your connection.',
-      status: 0,
-    };
-  }
-
-  if (res.status === 401) {
-    adminAuthService.clearSession();
-
-    if (typeof window !== 'undefined') {
-      window.location.assign('/admin/login');
-    }
-
-    throw {
-      message: 'Session expired. Please sign in again.',
-      status: 401,
-    };
-  }
-
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-
-    try {
-      const data = await res.json();
-
-      if (data?.message) {
-        message = Array.isArray(data.message)
-          ? data.message.join(', ')
-          : data.message;
-      }
-    } catch {
-      // No JSON response
-    }
-
-    throw {
-      message,
-      status: res.status,
-    };
-  }
-
-  try {
-    return (await res.json()) as T;
-  } catch {
-    return undefined as unknown as T;
-  }
+  return apiRequest<T>(`${reportApi_PREFIX}${path}`, method, { body });
 }
 
 export const reportsService = {

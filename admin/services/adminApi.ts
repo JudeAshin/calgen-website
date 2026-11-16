@@ -1,6 +1,11 @@
 import { adminAuthService } from '@/admin/services/auth-service';
 
-const ADMIN_API_URL = 'https://api.caligen.tech/admin';
+// Single source of truth for the backend URL. Set NEXT_PUBLIC_API_URL in
+// .env.local (e.g. http://localhost:3001) to point the panel at another server.
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'https://api.caligen.tech'
+).replace(/\/+$/, '');
+const ADMIN_API_URL = `${API_URL}/admin`;
 
 export interface AdminApiOptions {
   auth?: boolean;
@@ -25,6 +30,15 @@ export async function adminApi<T = unknown>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   options: AdminApiOptions = {},
 ): Promise<T> {
+  return apiRequest<T>(`/admin${path}`, method, options);
+}
+
+/** Shared request helper. `path` is relative to the API root, e.g. `/reports`. */
+export async function apiRequest<T = unknown>(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
+  options: AdminApiOptions = {},
+): Promise<T> {
   const { auth = true, headers = {}, body } = options;
 
   const isFormData = body instanceof FormData;
@@ -40,7 +54,7 @@ export async function adminApi<T = unknown>(
     }
   }
 
-  const url = `${ADMIN_API_URL}${path}`;
+  const url = `${API_URL}${path}`;
 
   let res: Response;
   try {
@@ -62,7 +76,9 @@ export async function adminApi<T = unknown>(
     let message = `Request failed (${res.status})`;
     try {
       const data = await res.json();
-      if (data?.message) message = data.message;
+      if (data?.message) {
+        message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+      }
     } catch {
       /* response had no JSON body */
     }

@@ -4,9 +4,17 @@ import type {
   AdsListResponse,
   CreateAdPayload,
   RunningAdsResponse,
+  AdsPageResponse,
 } from '@/admin/types/ads';
 
 export const adsService = {
+  /** Server-side grouped and paged list for the admin panel. */
+  getAdsPage(p: { group: string; role?: string; page: number; limit?: number }): Promise<AdsPageResponse> {
+    const q = new URLSearchParams({ group: p.group, page: String(p.page), limit: String(p.limit ?? 12) });
+    if (p.role) q.set('role', p.role);
+    return adminApi<AdsPageResponse>(`/ads?${q.toString()}`, 'GET');
+  },
+
   getAds(): Promise<AdsListResponse> {
     return adminApi<AdsListResponse>('/ads', 'GET');
   },

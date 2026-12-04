@@ -159,7 +159,7 @@ export function ReviewModal({ report, open, onClose, onSuccess }: ReviewModalPro
                 <StatusBadge status={report.status} />
                 <SeverityBadge severity={report.severity} />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <p className="text-xs font-medium text-slate-400">Reported User</p>
                   <p className="text-sm font-semibold text-slate-900">{reported?.name ?? '—'}</p>
@@ -206,7 +206,7 @@ export function ReviewModal({ report, open, onClose, onSuccess }: ReviewModalPro
             {/* Actions */}
             <div>
               <p className="mb-2 text-sm font-medium text-slate-700">Action</p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {ACTIONS.map((action) => {
                   const Icon = action.icon;
                   const c = COLOR_MAP[action.color];

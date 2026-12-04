@@ -6,7 +6,7 @@ import { PublicChrome } from './public-chrome';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://calgen.example.com'),
+  metadataBase: new URL('https://caligen.tech'),
   title: {
     default: 'Calgen — Talk to Real People, Any Time',
     template: '%s | Calgen',
@@ -29,12 +29,19 @@ export const metadata: Metadata = {
       'A live social calling platform where you can have real voice conversations with verified hosts, paying per minute using a coin wallet.',
     images: ['/og-image.png'],
   },
-  icons: { icon: '/favicon.ico' },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+    ],
+    apple: '/apple-touch-icon.png',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans text-foreground">
         <PublicChrome>{children}</PublicChrome>
       </body>

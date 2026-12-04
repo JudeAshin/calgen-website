@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Clock, Download, IndianRupee, Loader2, RefreshCw, Search, Wallet, XCircle } from 'lucide-react';
+import { Download, IndianRupee, Loader2, RefreshCw, Search, Wallet, XCircle } from 'lucide-react';
 import { withdrawalsService } from '@/admin/services/withdrawals-service';
+import { Avatar, GlowStat } from '@/admin/components/shared/bits';
 import { WithdrawalDrawer } from '@/admin/components/withdrawals/withdrawal-drawer';
 import type { WithdrawalQuery, WithdrawalRow, WithdrawalsResponse, WithdrawalStatus } from '@/admin/types/withdrawals';
 
@@ -25,19 +26,6 @@ function ageOf(v: string) {
   if (mins < 60) return `${mins}m`;
   if (mins < 1440) return `${Math.round(mins / 60)}h`;
   return `${Math.round(mins / 1440)}d`;
-}
-
-function Stat({ label, value, hint, icon: Icon, color }: { label: string; value: string; hint?: string; icon: typeof Wallet; color: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-slate-500">{label}</span>
-        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${color}`}><Icon className="h-4 w-4" /></div>
-      </div>
-      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
 }
 
 export function WithdrawalsContent() {
@@ -102,11 +90,17 @@ export function WithdrawalsContent() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="To pay now" value={s ? inr(s.pending_to_pay) : '—'} hint={s ? `${s.pending_count} pending request(s)` : undefined} icon={Wallet} color="bg-amber-50 text-amber-600" />
-        <Stat label="Oldest waiting" value={s?.oldest_pending ? ageOf(s.oldest_pending) : s ? 'None' : '—'} hint="since the host asked" icon={Clock} color="bg-purple-50 text-purple-600" />
-        <Stat label="Paid out" value={s ? inr(s.paid_amount) : '—'} hint={s ? `${s.paid_count} paid · ${inr(s.fees_collected)} fees kept` : undefined} icon={IndianRupee} color="bg-emerald-50 text-emerald-600" />
-        <Stat label="Failed / refunded" value={s ? String(s.failed_count) : '—'} hint={s ? `${inr(s.failed_amount)} returned to hosts` : undefined} icon={XCircle} color="bg-rose-50 text-rose-600" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#f59e0b_0%,#ea580c_60%,#c2410c_100%)] p-6 text-[#fff] shadow-sm sm:col-span-2">
+          <div aria-hidden className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#fff]/10" />
+          <p className="relative flex items-center gap-2 text-sm font-medium text-[#fff]/85"><Wallet className="h-4 w-4" /> To pay now</p>
+          <p className="relative mt-2 text-4xl font-extrabold tracking-tight">{s ? inr(s.pending_to_pay) : '—'}</p>
+          <p className="relative mt-2 text-sm text-[#fff]/85">
+            {s ? (s.pending_count ? `${s.pending_count} host${s.pending_count === 1 ? '' : 's'} waiting · oldest asked ${s.oldest_pending ? ageOf(s.oldest_pending) : '—'} ago` : 'Nobody is waiting. All caught up.') : ' '}
+          </p>
+        </div>
+        <GlowStat label="Paid out" value={s ? inr(s.paid_amount) : '—'} hint={s ? `${s.paid_count} paid · ${inr(s.fees_collected)} fees kept` : undefined} icon={IndianRupee} tone="emerald" />
+        <GlowStat label="Failed and refunded" value={s ? String(s.failed_count) : '—'} hint={s ? `${inr(s.failed_amount)} returned to hosts` : undefined} icon={XCircle} tone="rose" />
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -145,7 +139,7 @@ export function WithdrawalsContent() {
                     {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                     {r.status === 'pending' && <span className="ml-2 text-xs text-slate-400">{ageOf(r.created_at)} ago</span>}
                   </td>
-                  <td className="px-4 py-3"><p className="font-medium text-slate-900">{r.host_name || '—'}</p><p className="text-xs text-slate-400">{r.host_phone}</p></td>
+                  <td className="px-4 py-3"><div className="flex items-center gap-2.5"><Avatar name={r.host_name} size={32} /><div><p className="font-medium text-slate-900">{r.host_name || '—'}</p><p className="text-xs text-slate-400">{r.host_phone}</p></div></div></td>
                   <td className="px-4 py-3"><p className="font-semibold">{inr(r.amount_to_pay)}</p><p className="text-xs text-slate-400">of {inr(r.amount)}</p></td>
                   <td className="px-4 py-3 text-xs text-slate-500">{r.bank_name || '—'}<br /><span className="font-mono">{r.account_number || 'no account'}</span></td>
                   <td className="px-4 py-3"><span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STYLE[r.status]}`}>{r.status === 'processed' ? 'Paid' : r.status === 'pending' ? 'Pending' : 'Failed'}</span></td>

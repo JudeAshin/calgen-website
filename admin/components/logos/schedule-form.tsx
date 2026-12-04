@@ -165,7 +165,7 @@ export function ScheduleForm({ onSuccess, onCancel, editingSchedule }: ScheduleF
             disabled={loading}
           />
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <label className={labelClass}>Notification Date</label>
             <input
@@ -205,7 +205,7 @@ export function ScheduleForm({ onSuccess, onCancel, editingSchedule }: ScheduleF
             </p>
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className={labelClass}>Priority</label>
             <input

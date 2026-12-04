@@ -17,13 +17,40 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SITE } from '@/lib/site';
+import { apiRequest, type AdminApiError } from '@/admin/services/adminApi';
 
 export default function ContactContent() {
   const [submitted, setSubmitted] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitted(true);
+    if (!subject) {
+      setError('Please select a topic.');
+      return;
+    }
+    const form = new FormData(e.currentTarget);
+    setSending(true);
+    setError('');
+    try {
+      await apiRequest('/public/contact', 'POST', {
+        auth: false,
+        body: {
+          name: form.get('name'),
+          email: form.get('email'),
+          subject,
+          message: form.get('message'),
+        },
+      });
+      setSubmitted(true);
+      setSubject('');
+    } catch (err) {
+      setError((err as AdminApiError).message || 'Something went wrong. Please try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -128,7 +155,7 @@ export default function ContactContent() {
                     <Label htmlFor="subject" className="mb-2 block text-sm font-medium">
                       Subject
                     </Label>
-                    <Select name="subject" required>
+                    <Select value={subject} onValueChange={setSubject}>
                       <SelectTrigger id="subject">
                         <SelectValue placeholder="Select a topic" />
                       </SelectTrigger>
@@ -160,11 +187,17 @@ export default function ContactContent() {
                   <Button
                     type="submit"
                     size="lg"
+                    disabled={sending}
                     className="w-full rounded-full text-base font-semibold shadow-lg shadow-primary/25"
                   >
                     <Send className="h-4 w-4" />
-                    Send Message
+                    {sending ? 'Sending...' : 'Send Message'}
                   </Button>
+                  {error && (
+                    <p role="alert" className="text-center text-sm text-red-500">
+                      {error}
+                    </p>
+                  )}
                   <p className="text-center text-xs text-muted-foreground">
                     We respond within 24 hours. For urgent issues, use in-app support.
                   </p>

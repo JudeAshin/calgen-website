@@ -45,6 +45,7 @@ export interface WithdrawalDetail {
     failure_reason: string | null;
     payout_reference: string | null;
     processed_by: string | null;
+    has_proof?: boolean;
     processed_at: string | null;
     created_at: string;
   };

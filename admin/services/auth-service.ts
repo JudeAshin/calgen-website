@@ -14,6 +14,7 @@ interface BackendLoginResponse {
     id: string;
     email: string;
     name: string;
+    role?: string;
   };
 }
 
@@ -28,10 +29,21 @@ export const adminAuthService = {
       id: data.admin.id,
       email: data.admin.email,
       name: data.admin.name,
-      role: 'admin',
+      // An older backend sends no role. It had no restrictions, so treat that admin as a super admin.
+      role: data.admin.role ?? 'super_admin',
     };
 
     return { token: data.token, user };
+  },
+
+  /** The signed-in admin as the server sees it now (role changes apply without signing in again). */
+  async me(): Promise<AdminUser | null> {
+    try {
+      const r = await adminApi<{ data: { id: string; email: string; name: string; role: string } }>('/me', 'GET');
+      return { id: r.data.id, email: r.data.email, name: r.data.name, role: r.data.role };
+    } catch {
+      return null; // older backend without /admin/me, or offline: keep what we have
+    }
   },
 
   async logout(): Promise<void> {

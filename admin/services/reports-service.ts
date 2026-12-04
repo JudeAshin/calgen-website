@@ -30,6 +30,10 @@ export const reportsService = {
   ): Promise<ReportsResponse> {
     const query = new URLSearchParams();
 
+    if (params.search) {
+      query.set('search', params.search);
+    }
+
     if (params.status) {
       query.set('status', params.status);
     }

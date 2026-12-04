@@ -10,7 +10,7 @@ interface KycDetailModalProps {
 export function KycDetailModal({ id, onClose }: KycDetailModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="KYC submission details"

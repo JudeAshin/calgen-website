@@ -25,6 +25,11 @@ export const logosService = {
     );
   },
 
+  /** Server-side paged list (newest festivals first). */
+  getSchedulesPage(page: number, limit = 20): Promise<{ data: FestivalSchedule[]; pagination: { page: number; limit: number; total: number; total_pages: number } }> {
+    return logoApi(`/schedules?page=${page}&limit=${limit}`, 'GET');
+  },
+
   getSchedules(): Promise<FestivalSchedule[]> {
     return logoApi<FestivalSchedule[]>(
       '/schedules',

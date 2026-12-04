@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Download, IndianRupee, Loader2, RefreshCw, Search, ShoppingBag, Users, Gift } from 'lucide-react';
 import { purchasesService } from '@/admin/services/purchases-service';
 import type { PurchaseQuery, PurchaseRow, PurchasesResponse, PurchaseStatus } from '@/admin/types/purchases';
+import { labelOf } from '@/admin/lib/labels';
 
 const nf = new Intl.NumberFormat('en-IN');
 const PRESETS = ['all', 'today', 'last_7_days', 'last_30_days', 'custom'] as const;
@@ -141,7 +142,7 @@ export function PurchasesContent() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard label="Revenue" value={s ? `₹${nf.format(s.revenue)}` : '—'} hint={s ? `${s.successful} successful orders` : undefined} icon={IndianRupee} color="bg-green-50 text-green-600" />
         <SummaryCard label="Coins sold" value={s ? nf.format(s.coins) : '—'} hint={s ? `incl. ${nf.format(s.bonus_coins)} offer bonus` : undefined} icon={ShoppingBag} color="bg-amber-50 text-amber-600" />
         <SummaryCard label="Buyers" value={s ? nf.format(s.buyers) : '—'} hint="unique paying users" icon={Users} color="bg-blue-50 text-blue-600" />
@@ -217,7 +218,7 @@ export function PurchasesContent() {
                     {r.offer_percent ? <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.65rem] font-semibold text-amber-700">+{r.offer_percent}%</span> : null}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${STATUS_STYLE[r.status] ?? ''}`}>{r.status}</span>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status] ?? ''}`}>{labelOf(r.status)}</span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-500">{r.payment_id}</td>
                 </tr>
@@ -232,7 +233,7 @@ export function PurchasesContent() {
           <span>
             Showing {(res.pagination.page - 1) * res.pagination.limit + 1}–{Math.min(res.pagination.page * res.pagination.limit, res.pagination.total)} of {nf.format(res.pagination.total)}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }} className={field} aria-label="Rows per page">
               {[20, 50, 100].map((n) => <option key={n} value={n}>{n} / page</option>)}
             </select>

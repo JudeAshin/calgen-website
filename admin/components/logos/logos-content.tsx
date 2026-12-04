@@ -44,6 +44,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { logosService } from '@/admin/services/logos.service';
+import { Pager } from '@/admin/components/shared/bits';
 
 type ConfirmAction =
   | { type: 'trigger'; schedule: FestivalSchedule }
@@ -123,6 +124,8 @@ export function LogosContent() {
 
   const [currentState, setCurrentState] = useState<AppLogoState | null>(null);
   const [schedules, setSchedules] = useState<FestivalSchedule[]>([]);
+  const [schedPage, setSchedPage] = useState(1);
+  const [schedPg, setSchedPg] = useState<{ page: number; total: number; total_pages: number } | null>(null);
   const [loadingState, setLoadingState] = useState(true);
   const [loadingSchedules, setLoadingSchedules] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -148,12 +151,10 @@ export function LogosContent() {
     setLoadingSchedules(true);
     setError(null);
     try {
-      const data = await logosService.getSchedules();
-      const sorted = (Array.isArray(data) ? data : []).sort(
-        (a, b) =>
-          new Date(a.notify_date).getTime() - new Date(b.notify_date).getTime(),
-      );
-      setSchedules(sorted);
+      // Paged on the server: only this page is loaded.
+      const res = await logosService.getSchedulesPage(schedPage, 20);
+      setSchedules(res.data ?? []);
+      setSchedPg(res.pagination ?? null);
     } catch (err) {
       setError(
         err && typeof err === 'object' && 'message' in err
@@ -163,7 +164,7 @@ export function LogosContent() {
     } finally {
       setLoadingSchedules(false);
     }
-  }, []);
+  }, [schedPage]);
 
   const fetchAll = useCallback(async () => {
     setLoadingState(true);
@@ -364,7 +365,7 @@ export function LogosContent() {
               </span>
             </div>
             <div className="flex-1 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-lg bg-slate-50 px-3 py-2">
                   <p className="text-xs font-medium text-slate-400">Logo Type</p>
                   <p className="text-sm font-semibold text-slate-800">
@@ -575,6 +576,7 @@ export function LogosContent() {
           </div>
         </>
       )}
+      {schedPg && <Pager page={schedPg.page} totalPages={schedPg.total_pages} total={schedPg.total} onPage={setSchedPage} />}
 
       {/* Create Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

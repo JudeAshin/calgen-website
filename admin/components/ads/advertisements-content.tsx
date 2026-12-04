@@ -25,8 +25,57 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Pager } from '@/admin/components/shared/bits';
 
 type DeleteTarget = string | null;
+
+
+type AdGroup = 'running' | 'scheduled' | 'off' | 'ended';
+
+/** How the ad looks inside the Calgen app, in a phone frame. */
+function PhonePreview({ ad, onClose }: { ad: Advertisement; onClose: () => void }) {
+  const forHosts = (ad.roles ?? []).includes('host') && !(ad.roles ?? []).includes('caller');
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-3">
+        <div className="relative h-[620px] w-[300px] rounded-[2.75rem] bg-[#0f172a] p-3 shadow-2xl ring-1 ring-[#334155]">
+          <div className="absolute left-1/2 top-3 z-10 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-[#0f172a]" />
+          <div className="flex h-full flex-col overflow-hidden rounded-[2.2rem] bg-[#f8fafc] text-[#0f172a]">
+            <div className="flex items-center justify-between px-5 pb-2 pt-8 text-[0.65rem] font-semibold text-[#64748b]"><span>9:41</span><span>●●● 100%</span></div>
+            <div className="flex items-center gap-2 px-5 pb-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-mark.png" alt="" className="h-7 w-7 rounded-full" />
+              <span className="text-base font-bold">Calgen</span>
+              <span className="ml-auto rounded-full bg-[#fef3c7] px-2 py-0.5 text-[0.65rem] font-bold text-[#b45309]">🪙 340</span>
+            </div>
+            <div className="flex-1 space-y-3 overflow-hidden px-4">
+              <div className="overflow-hidden rounded-2xl bg-[#ffffff] shadow-md">
+                {ad.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={ad.image} alt="" className="h-32 w-full object-cover" />
+                )}
+                <div className="p-3">
+                  <p className="text-sm font-bold">{ad.title}</p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-[#64748b]">{ad.description}</p>
+                  <span className="mt-2 inline-block rounded-full bg-[#059669] px-3 py-1 text-xs font-semibold text-[#fff]">Open</span>
+                </div>
+              </div>
+              <p className="pt-1 text-xs font-semibold text-[#64748b]">{forHosts ? 'Your calls today' : 'Hosts online now'}</p>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-3 rounded-2xl bg-[#ffffff] p-3 shadow-sm">
+                  <span className="h-9 w-9 rounded-full bg-[#e2e8f0]" />
+                  <span className="flex-1 space-y-1.5"><span className="block h-2 w-2/3 rounded bg-[#e2e8f0]" /><span className="block h-2 w-1/3 rounded bg-[#f1f5f9]" /></span>
+                  <span className="h-7 w-14 rounded-full bg-[#d1fae5]" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <p className="text-sm text-[#fff]/80">Preview for {forHosts ? 'hosts' : (ad.roles ?? []).includes('host') ? 'callers and hosts' : 'callers'} · tap outside to close</p>
+      </div>
+    </div>
+  );
+}
 
 export function AdvertisementsContent() {
   const { toast } = useToast();
@@ -35,6 +84,13 @@ export function AdvertisementsContent() {
   const [runningCallerAds, setRunningCallerAds] = useState<Advertisement[]>([]);
   const [runningHostAds, setRunningHostAds] = useState<Advertisement[]>([]);
   const [inactiveAds, setInactiveAds] = useState<Advertisement[]>([]);
+  const [allAds, setAllAds] = useState<Advertisement[]>([]);
+  const [group, setGroup] = useState<AdGroup>('running');
+  const [audience, setAudience] = useState<'all' | 'caller' | 'host'>('all');
+  const [preview, setPreview] = useState<Advertisement | null>(null);
+  const [adPage, setAdPage] = useState(1);
+  const [adPg, setAdPg] = useState<{ page: number; total: number; total_pages: number } | null>(null);
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -45,13 +101,11 @@ export function AdvertisementsContent() {
     setLoading(true);
     setError(null);
     try {
-      const [running, inactive] = await Promise.all([
-        adsService.getRunningAds(),
-        adsService.getInactiveAds(),
-      ]);
-      setRunningCallerAds(running.caller_ads ?? []);
-      setRunningHostAds(running.host_ads ?? []);
-      setInactiveAds(inactive.data ?? []);
+      // Grouped and paged on the server: only the visible page is loaded.
+      const res = await adsService.getAdsPage({ group, role: audience === 'all' ? undefined : audience, page: adPage, limit: 12 });
+      setAllAds(res.data ?? []);
+      setCounts(res.counts ?? null);
+      setAdPg(res.pagination ?? null);
     } catch (err) {
       setError(
         err && typeof err === 'object' && 'message' in err
@@ -61,7 +115,7 @@ export function AdvertisementsContent() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [group, audience, adPage]);
 
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
@@ -177,121 +231,53 @@ export function AdvertisementsContent() {
       )}
 
       {/* Content */}
-      {!loading && !error && (
-        <>
-          {/* Running Ads */}
-          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
-                Currently Running
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Advertisements actively shown to users
-              </p>
+      {!loading && !error && (() => {
+        const list = allAds;
+        const count = (g: AdGroup) => counts?.[g] ?? 0;
+        const GROUPS: { id: AdGroup; label: string; hint: string; dot: string }[] = [
+          { id: 'running', label: 'Running', hint: 'Showing in the app right now', dot: 'bg-emerald-500' },
+          { id: 'scheduled', label: 'Scheduled', hint: 'Turned on, starts later', dot: 'bg-sky-500' },
+          { id: 'off', label: 'Off', hint: 'Turned off by an admin', dot: 'bg-slate-400' },
+          { id: 'ended', label: 'Ended', hint: 'Past their end date', dot: 'bg-red-400' },
+        ];
+        return (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {GROUPS.map((g) => (
+                <button key={g.id} onClick={() => { setGroup(g.id); setAdPage(1); }}
+                  className={`rounded-2xl border p-4 text-left shadow-sm transition-colors ${group === g.id ? 'border-emerald-400 bg-white ring-4 ring-emerald-500/10' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                  <span className="flex items-center gap-2 text-sm font-medium text-slate-600"><span className={`h-2.5 w-2.5 rounded-full ${g.dot}`} />{g.label}</span>
+                  <span className="mt-1 block text-2xl font-bold text-slate-900">{count(g.id)}</span>
+                  <span className="block text-xs text-slate-500">{g.hint}</span>
+                </button>
+              ))}
             </div>
-            <div className="p-5">
-              <Tabs defaultValue="caller">
-                <TabsList className="mb-4">
-                  <TabsTrigger value="caller" className="gap-1.5">
-                    <User className="h-3.5 w-3.5" />
-                    Caller Ads
-                    {runningCallerAds.length > 0 && (
-                      <span className="ml-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[0.65rem] font-medium text-emerald-700">
-                        {runningCallerAds.length}
-                      </span>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger value="host" className="gap-1.5">
-                    <Users className="h-3.5 w-3.5" />
-                    Host Ads
-                    {runningHostAds.length > 0 && (
-                      <span className="ml-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[0.65rem] font-medium text-emerald-700">
-                        {runningHostAds.length}
-                      </span>
-                    )}
-                  </TabsTrigger>
-                </TabsList>
 
-                <TabsContent value="caller">
-                  {runningCallerAds.length === 0 ? (
-                    <EmptyState
-                      icon={User}
-                      title="No running caller ads"
-                      description="There are no advertisements currently running for callers."
-                    />
-                  ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {runningCallerAds.map((ad) => (
-                        <AdCard
-                          key={ad.id}
-                          ad={ad}
-                          onToggle={handleToggle}
-                          onDelete={(id) => setDeleteTarget(id)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </TabsContent>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-slate-500">Shown to:</span>
+              {(['all', 'caller', 'host'] as const).map((a) => (
+                <button key={a} onClick={() => { setAudience(a); setAdPage(1); }}
+                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${audience === a ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  {a === 'all' ? 'Everyone' : a === 'caller' ? 'Callers' : 'Hosts'}
+                </button>
+              ))}
+            </div>
 
-                <TabsContent value="host">
-                  {runningHostAds.length === 0 ? (
-                    <EmptyState
-                      icon={Users}
-                      title="No running host ads"
-                      description="There are no advertisements currently running for hosts."
-                    />
-                  ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {runningHostAds.map((ad) => (
-                        <AdCard
-                          key={ad.id}
-                          ad={ad}
-                          onToggle={handleToggle}
-                          onDelete={(id) => setDeleteTarget(id)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </TabsContent>
-              </Tabs>
-            </div>
-          </div>
+            {list.length === 0 ? (
+              <EmptyState icon={group === 'off' ? PowerOff : Megaphone} title={`No ${GROUPS.find((g) => g.id === group)!.label.toLowerCase()} ads`} description="Nothing here for this audience." />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {list.map((ad) => (
+                  <AdCard key={ad.id} ad={ad} onToggle={handleToggle} onDelete={(id) => setDeleteTarget(id)} onPreview={setPreview} />
+                ))}
+              </div>
+            )}
+            {adPg && <Pager page={adPg.page} totalPages={adPg.total_pages} total={adPg.total} onPage={setAdPage} />}
+          </>
+        );
+      })()}
 
-          {/* Inactive Ads */}
-          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 px-5 py-4">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <PowerOff className="h-4 w-4 text-slate-400" />
-                Inactive Advertisements
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Disabled advertisements that can be re-enabled
-              </p>
-            </div>
-            <div className="p-5">
-              {inactiveAds.length === 0 ? (
-                <EmptyState
-                  icon={PowerOff}
-                  title="No inactive ads"
-                  description="There are no disabled advertisements."
-                />
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {inactiveAds.map((ad) => (
-                    <AdCard
-                      key={ad.id}
-                      ad={ad}
-                      onToggle={handleToggle}
-                      onDelete={(id) => setDeleteTarget(id)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+      {preview && <PhonePreview ad={preview} onClose={() => setPreview(null)} />}
 
       {/* Create Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

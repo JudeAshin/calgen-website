@@ -26,6 +26,13 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setToken(storedToken);
     setUser(storedUser);
     setIsLoading(false);
+    if (storedToken) {
+      adminAuthService.me().then((fresh) => {
+        if (!fresh) return;
+        adminAuthService.setSession(storedToken, fresh);
+        setUser(fresh);
+      });
+    }
   }, []);
 
   const login = useCallback(async (credentials: LoginCredentials) => {

@@ -1,59 +1,70 @@
 'use client';
 
 import { useState } from 'react';
-import type { Metadata } from 'next';
+import { apiRequest, type AdminApiError } from '@/admin/services/adminApi';
 import { PageHero } from '@/components/site/page-hero';
 import { Reveal } from '@/components/site/reveal';
 
 export default function DeleteAccountPage() {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [errors, setErrors] = useState<{
-    email?: string;
-    password?: string;
-    confirmed?: string;
-  }>({});
+  const [errors, setErrors] = useState<{ email?: string; otp?: string; confirmed?: string }>({});
+  const [apiError, setApiError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  const validate = () => {
-    const newErrors: typeof errors = {};
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!email.trim()) {
-      newErrors.email = 'Email is required.';
-    } else if (!emailRegex.test(email)) {
-      newErrors.email = 'Enter a valid email address.';
+  const handleSendCode = async () => {
+    if (!emailRegex.test(email.trim())) {
+      setErrors({ email: 'Enter a valid email address.' });
+      return;
     }
-
-    if (!password) {
-      newErrors.password = 'Password is required.';
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters.';
+    setErrors({});
+    setApiError('');
+    setBusy(true);
+    try {
+      await apiRequest('/public/delete-account/send-otp', 'POST', {
+        auth: false,
+        body: { email: email.trim() },
+      });
+      setOtpSent(true);
+    } catch (err) {
+      setApiError((err as AdminApiError).message || 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
     }
-
-    if (!confirmed) {
-      newErrors.confirmed =
-        'Please confirm that you understand this action is permanent.';
-    }
-
-    setErrors(newErrors);
-
-    return Object.keys(newErrors).length === 0;
   };
 
-  const handleDelete = () => {
-    if (!validate()) return;
+  const handleDelete = async () => {
+    const newErrors: typeof errors = {};
+    if (!/^\d{6}$/.test(otp)) newErrors.otp = 'Enter the 6-digit code we emailed you.';
+    if (!confirmed) {
+      newErrors.confirmed = 'Please confirm that you understand this action is permanent.';
+    }
+    setErrors(newErrors);
+    if (Object.keys(newErrors).length > 0) return;
 
     const ok = window.confirm(
       'Are you sure you want to delete your account?\n\nThis action is permanent and cannot be undone.'
     );
-
     if (!ok) return;
 
-    // Backend will be integrated later.
-    setSuccess(true);
+    setApiError('');
+    setBusy(true);
+    try {
+      await apiRequest('/public/delete-account', 'POST', {
+        auth: false,
+        body: { email: email.trim(), otp },
+      });
+      setSuccess(true);
+    } catch (err) {
+      setApiError((err as AdminApiError).message || 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -93,6 +104,7 @@ export default function DeleteAccountPage() {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
+                        disabled={otpSent}
                         className="w-full rounded-lg border px-4 py-3"
                         placeholder="you@example.com"
                       />
@@ -104,25 +116,32 @@ export default function DeleteAccountPage() {
                       )}
                     </div>
 
-                    <div>
-                      <label className="mb-2 block font-medium">
-                        Password
-                      </label>
-
-                      <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full rounded-lg border px-4 py-3"
-                        placeholder="Enter your password"
-                      />
-
-                      {errors.password && (
-                        <p className="mt-2 text-sm text-red-500">
-                          {errors.password}
+                    {!otpSent ? (
+                      <button
+                        type="button"
+                        onClick={handleSendCode}
+                        disabled={busy}
+                        className="rounded-lg border px-6 py-3 font-semibold transition hover:bg-muted disabled:opacity-60"
+                      >
+                        {busy ? 'Sending...' : 'Send verification code'}
+                      </button>
+                    ) : (
+                      <div>
+                        <label className="mb-2 block font-medium">Verification code</label>
+                        <input
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                          className="w-full rounded-lg border px-4 py-3 tracking-widest"
+                          placeholder="6-digit code"
+                        />
+                        <p className="mt-2 text-sm text-muted-foreground">
+                          If an account exists for this email, we sent a code to it. It expires in 10 minutes.
                         </p>
-                      )}
-                    </div>
+                        {errors.otp && <p className="mt-2 text-sm text-red-500">{errors.otp}</p>}
+                      </div>
+                    )}
 
                     <div>
                       <label className="flex items-start gap-3">
@@ -146,12 +165,21 @@ export default function DeleteAccountPage() {
                       )}
                     </div>
 
-                    <button
-                      onClick={handleDelete}
-                      className="rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700"
-                    >
-                      DELETE MY ACCOUNT
-                    </button>
+                    {apiError && (
+                      <p role="alert" className="text-sm text-red-500">
+                        {apiError}
+                      </p>
+                    )}
+
+                    {otpSent && (
+                      <button
+                        onClick={handleDelete}
+                        disabled={busy}
+                        className="rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {busy ? 'Deleting...' : 'DELETE MY ACCOUNT'}
+                      </button>
+                    )}
 
                   </div>
 
@@ -186,21 +214,20 @@ export default function DeleteAccountPage() {
               ) : (
                 <div className="rounded-xl border border-green-200 bg-green-50 p-8 text-center">
                   <h2 className="text-2xl font-bold text-green-700">
-                    Request Submitted Successfully
+                    Account Deleted
                   </h2>
 
                   <p className="mt-4 text-muted-foreground">
-                    Your account deletion request has been received.
+                    Your Calgen account has been deleted.
                   </p>
 
                   <p className="mt-2 text-muted-foreground">
-                    Our team will process your request and permanently remove
-                    your account and associated personal data after verification.
+                    You have been signed out of the app. Some information may be retained where
+                    required by law or for fraud prevention.
                   </p>
 
                   <p className="mt-2 text-muted-foreground">
-                    If this request was made by mistake, please contact our
-                    support team immediately.
+                    If this was a mistake, contact our support team.
                   </p>
                 </div>
               )}

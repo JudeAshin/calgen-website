@@ -12,7 +12,7 @@ export interface AdminApiOptions {
   headers?: Record<string, string>;
   body?: unknown;
   /** 'text' returns the raw body (CSV exports); default parses JSON. */
-  responseType?: 'json' | 'text';
+  responseType?: 'json' | 'text' | 'blob';
 }
 
 export interface AdminApiError {
@@ -89,6 +89,9 @@ export async function apiRequest<T = unknown>(
 
   if (responseType === 'text') {
     return (await res.text()) as unknown as T;
+  }
+  if (responseType === 'blob') {
+    return (await res.blob()) as unknown as T;
   }
 
   try {

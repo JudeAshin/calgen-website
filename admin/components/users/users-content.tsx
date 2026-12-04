@@ -50,6 +50,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UserDetailDrawer } from '@/admin/components/users/user-detail-drawer';
+import { labelOf } from '@/admin/lib/labels';
 
 const AVAILABLE_LANGUAGES = [
   'Tamil',
@@ -109,13 +110,14 @@ function escapeCsv(value: unknown): string {
   return str;
 }
 
-export function UsersContent() {
+/** `fixedType` turns this into a callers-only (or hosts-only) page: no type tabs, its own title. */
+export function UsersContent({ fixedType }: { fixedType?: UserType } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isAuthenticated, isLoading: authLoading } = useAdminAuth();
 
   // Filter state
-  const [type, setType] = useState<UserType | 'all'>('all');
+  const [type, setType] = useState<UserType | 'all'>(fixedType ?? 'all');
   const [period, setPeriod] = useState<Period>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -141,7 +143,7 @@ export function UsersContent() {
 
   // Sync from URL on mount
   useEffect(() => {
-    const t = (searchParams.get('type') as UserType | 'all') || 'all';
+    const t = fixedType ?? ((searchParams.get('type') as UserType | 'all') || 'all');
     const p = (searchParams.get('period') as Period) || 'all';
     setType(t);
     setPeriod(p);
@@ -227,13 +229,13 @@ export function UsersContent() {
       url.set('limit', String(params.limit));
 }
   
+    // A callers-only page keeps its own address, and its type is implied, not repeated in the URL.
+    if (fixedType) url.delete('type');
+    const base = fixedType === 'caller' ? '/admin/callers/' : '/admin/users/';
     const qs = url.toString();
-    
-    router.replace(
-      qs ? `/admin/users?${qs}` : '/admin/users',
-      { scroll: false },
-    );
-  }, [router]);
+
+    router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
+  }, [router, fixedType]);
 
   // Fetch users
   const fetchUsers = useCallback(async (isRefresh = false) => {
@@ -302,7 +304,7 @@ export function UsersContent() {
   };
 
   const handleClearFilters = () => {
-    setType('all');
+    setType(fixedType ?? 'all');
     setPeriod('all');
     setFromDate('');
     setToDate('');
@@ -369,8 +371,10 @@ export function UsersContent() {
             <UsersIcon className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Users Management</h2>
-            <p className="text-sm text-slate-500">Monitor and manage callers and hosts</p>
+            <h2 className="text-xl font-bold text-slate-900">{fixedType === 'caller' ? 'Callers' : fixedType === 'host' ? 'Hosts' : 'All app users'}</h2>
+            <p className="text-sm text-slate-500">
+              {fixedType === 'caller' ? 'People who call hosts. Open anyone to see their profile, wallet, calls and transactions.' : 'Everyone using the Calgen app: callers and hosts.'}
+            </p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -394,7 +398,7 @@ export function UsersContent() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           icon={UsersIcon}
           label="Total Users"
@@ -419,13 +423,13 @@ export function UsersContent() {
       </div>
 
       {/* Type Tabs */}
-      <Tabs value={type} onValueChange={handleTypeChange}>
+      {!fixedType && <Tabs value={type} onValueChange={handleTypeChange}>
         <TabsList>
           <TabsTrigger value="all">All Users</TabsTrigger>
           <TabsTrigger value="caller">Callers</TabsTrigger>
           <TabsTrigger value="host">Hosts</TabsTrigger>
         </TabsList>
-      </Tabs>
+      </Tabs>}
 
       {/* Filter Bar */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -797,12 +801,14 @@ function VerificationBadge({ status }: { status?: string }) {
   const s = status.toLowerCase();
   const styles: Record<string, string> = {
     approved: 'bg-emerald-50 text-emerald-700',
+    verified: 'bg-emerald-50 text-emerald-700',
+    failed: 'bg-red-50 text-red-600',
     pending: 'bg-amber-50 text-amber-700',
     rejected: 'bg-red-50 text-red-600',
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${styles[s] ?? 'bg-slate-100 text-slate-600'}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+      {labelOf(status)}
     </span>
   );
 }
@@ -859,7 +865,7 @@ function UserTableRow({
         <p className="truncate text-xs text-slate-400">{user.phone || '—'}</p>
       </td>
       <td className="px-4 py-3 text-xs text-slate-600">
-        <p>{user.gender ? String(user.gender) : '—'}</p>
+        <p>{labelOf(user.gender ? String(user.gender) : null)}</p>
         {user.age !== undefined && <p className="text-slate-400">{user.age} yrs</p>}
       </td>
       <td className="px-4 py-3">

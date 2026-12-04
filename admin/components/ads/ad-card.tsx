@@ -1,10 +1,13 @@
 'use client';
 
-import { Loader2, Power, Trash2, Calendar, ExternalLink, Tag } from 'lucide-react';
+import {
+  Smartphone, Loader2, Power, Trash2, Calendar, ExternalLink, Tag } from 'lucide-react';
 import { useState } from 'react';
 import type { Advertisement, AdStatus } from '@/admin/types/ads';
+import { labelOf } from '@/admin/lib/labels';
 
 interface AdCardProps {
+  onPreview?: (ad: Advertisement) => void;
   ad: Advertisement;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
@@ -36,7 +39,7 @@ function StatusBadge({ status }: { status: AdStatus }) {
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${styles[status]}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dotColor[status]}`} />
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+      {labelOf(status)}
     </span>
   );
 }
@@ -48,7 +51,7 @@ function formatDate(dateStr?: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export function AdCard({ ad, onToggle, onDelete }: AdCardProps) {
+export function AdCard({ ad, onToggle, onDelete, onPreview }: AdCardProps) {
   const [toggling, setToggling] = useState(false);
 
   const status = getAdStatus(ad);
@@ -62,10 +65,10 @@ export function AdCard({ ad, onToggle, onDelete }: AdCardProps) {
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
-      {ad.image && (
+      {(ad.image || ad.image_url) && (
         <div className="relative h-32 w-full overflow-hidden bg-slate-100">
           <img
-            src={ad.image}
+            src={ad.image || ad.image_url}
             alt={ad.title}
             className="h-full w-full object-cover"
             onError={(e) => {
@@ -79,6 +82,13 @@ export function AdCard({ ad, onToggle, onDelete }: AdCardProps) {
           <h3 className="text-sm font-semibold text-slate-900">{ad.title}</h3>
           <StatusBadge status={status} />
         </div>
+        {ad.roles && ad.roles.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {ad.roles.map((r) => (
+              <span key={r} className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${r === 'host' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'}`}>Shown to {r === 'host' ? 'hosts' : 'callers'}</span>
+            ))}
+          </div>
+        )}
 
         {ad.description && (
           <p className="line-clamp-2 text-xs text-slate-500">{ad.description}</p>
@@ -88,7 +98,7 @@ export function AdCard({ ad, onToggle, onDelete }: AdCardProps) {
           {ad.campaign_type && (
             <div className="flex items-center gap-1.5">
               <Tag className="h-3 w-3 text-slate-400" />
-              <span>{ad.campaign_type}</span>
+              <span>{labelOf(ad.campaign_type)}</span>
             </div>
           )}
           <div className="flex items-center gap-1.5">
@@ -126,10 +136,20 @@ export function AdCard({ ad, onToggle, onDelete }: AdCardProps) {
             ) : (
               <Power className="h-3.5 w-3.5" />
             )}
-            {isActive ? 'Turn OFF' : 'Turn ON'}
+            {isActive ? 'Turn off' : 'Turn on'}
           </button>
+          {onPreview && (
+            <button
+              onClick={() => onPreview(ad)}
+              title="Preview in the app"
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200"
+            >
+              <Smartphone className="h-3.5 w-3.5" /> Preview
+            </button>
+          )}
           <button
             onClick={() => onDelete(ad.id)}
+            aria-label="Remove advertisement"
             className="flex items-center justify-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
           >
             <Trash2 className="h-3.5 w-3.5" />

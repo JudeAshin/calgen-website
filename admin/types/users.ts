@@ -95,7 +95,11 @@ export interface UserCallRow {
 export interface UserWalletTx {
   id: string;
   type: string;
+  /** Signed: + came in, − went out. */
   amount: number;
+  /** Which balance: coins, pearls or inr (earnings). null = information only. */
+  unit?: 'coins' | 'pearls' | 'inr' | null;
+  source?: 'wallet' | 'host' | 'chat';
   note: string | null;
   call_id: string | null;
   created_at: string;

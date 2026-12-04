@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import Image from 'next/image';
 
 export function Logo({ className = '', dark = false }: { className?: string; dark?: boolean }) {
   return (
@@ -39,14 +38,8 @@ export function Logo({ className = '', dark = false }: { className?: string; dar
 //   );
 // }
 
-export function LogoMark({ className = '' }: { className?: string }) {
-  return (
-<Image
-  src="https://social-calling-app.s3.ap-south-1.amazonaws.com/profiles/Calgen_logo.jpg"
-  alt="Calgen logo"
-  width={40}
-  height={40}
-  priority
-/>
-  );
+/** The Calgen mark (green C with the voice wave), served from /public so it loads fast and works offline. */
+export function LogoMark({ className = 'h-10 w-10' }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/logo-mark.png" alt="Calgen" width={512} height={512} className={`object-contain ${className}`} />;
 }

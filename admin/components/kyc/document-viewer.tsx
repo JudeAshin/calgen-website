@@ -33,11 +33,11 @@ export function DocumentViewer({ label, url, alt, className = '' }: DocumentView
           )}
         </div>
         {url ? (
-          <button onClick={() => setOpen(true)} className="flex min-h-[180px] w-full items-center justify-center p-3">
-            <img src={url} alt={alt} className="max-h-64 max-w-full object-contain" />
+          <button onClick={() => setOpen(true)} className="flex min-h-[240px] w-full items-center justify-center bg-slate-50 p-3">
+            <img src={url} alt={alt} className="max-h-80 w-full rounded-lg object-contain shadow-sm" />
           </button>
         ) : (
-          <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 text-slate-400">
+          <div className="flex min-h-[240px] flex-col items-center justify-center gap-2 text-slate-400">
             <ImageOff className="h-8 w-8" />
             <span className="text-xs">Not available</span>
           </div>
@@ -45,7 +45,7 @@ export function DocumentViewer({ label, url, alt, className = '' }: DocumentView
       </div>
 
       {open && url && (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-slate-950/95" role="dialog" aria-modal="true" aria-label={`${label} preview`}>
+        <div className="fixed inset-0 z-[60] flex flex-col bg-[#020617]/95" role="dialog" aria-modal="true" aria-label={`${label} preview`}>
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-white">
             <p className="text-sm font-semibold">{label}</p>
             <div className="flex items-center gap-1">

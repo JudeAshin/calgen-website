@@ -8,9 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLoginPage() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-12">
-      <AdminLoginForm />
-    </div>
-  );
+  return <AdminLoginForm />;
 }

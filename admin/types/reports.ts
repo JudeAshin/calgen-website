@@ -62,6 +62,7 @@ export interface BannedUser {
 }
 
 export interface ReportQueryParams {
+  search?: string;
   status?: string;
   direction?: string;
   severity?: string;

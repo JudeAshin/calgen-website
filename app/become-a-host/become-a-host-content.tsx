@@ -17,6 +17,7 @@ import {
   Languages,
   FileText,
 } from 'lucide-react';
+import { apiRequest, type AdminApiError } from '@/admin/services/adminApi';
 import { PageHero } from '@/components/site/page-hero';
 import { SectionHeading } from '@/components/site/section-heading';
 import { Reveal, Stagger, StaggerItem } from '@/components/site/reveal';
@@ -131,6 +132,9 @@ function RequirementsSection() {
 function ApplicationForm() {
   const [submitted, setSubmitted] = useState(false);
   const [languages, setLanguages] = useState<string[]>([]);
+  const [gender, setGender] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
   const toggleLanguage = (lang: string) => {
     setLanguages((prev) =>
@@ -138,9 +142,36 @@ function ApplicationForm() {
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitted(true);
+    if (!gender) {
+      setError('Please select your gender.');
+      return;
+    }
+    if (languages.length === 0) {
+      setError('Please select at least one language.');
+      return;
+    }
+    const form = new FormData(e.currentTarget);
+    setSending(true);
+    setError('');
+    try {
+      await apiRequest('/public/host-application', 'POST', {
+        auth: false,
+        body: {
+          name: form.get('name'),
+          email: form.get('email'),
+          gender,
+          languages,
+          bio: form.get('bio'),
+        },
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setError((err as AdminApiError).message || 'Something went wrong. Please try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -168,6 +199,7 @@ function ApplicationForm() {
                 onClick={() => {
                   setSubmitted(false);
                   setLanguages([]);
+                  setGender('');
                 }}
                 className="mt-6 rounded-full bg-secondary px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-primary hover:text-primary-foreground"
               >
@@ -192,7 +224,7 @@ function ApplicationForm() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Gender" id="gender">
-                  <Select name="gender" required>
+                  <Select value={gender} onValueChange={setGender}>
                     <SelectTrigger id="gender">
                       <SelectValue placeholder="Select gender" />
                     </SelectTrigger>
@@ -247,11 +279,17 @@ function ApplicationForm() {
               <Button
                 type="submit"
                 size="lg"
+                disabled={sending}
                 className="w-full rounded-full text-base font-semibold shadow-lg shadow-primary/25"
               >
                 <Send className="h-4 w-4" />
-                Submit Application
+                {sending ? 'Submitting...' : 'Submit Application'}
               </Button>
+              {error && (
+                <p role="alert" className="text-center text-sm text-red-500">
+                  {error}
+                </p>
+              )}
               <p className="text-center text-xs text-muted-foreground">
                 By submitting, you agree to our Terms of Service and Privacy Policy.
               </p>

@@ -24,42 +24,41 @@ interface LogoPreviewProps {
 }
 
 const SIZE_MAP = {
-  sm: { container: 'h-10 w-10', icon: 'h-5 w-5', emoji: 'text-lg' },
-  md: { container: 'h-14 w-14', icon: 'h-7 w-7', emoji: 'text-2xl' },
-  lg: { container: 'h-20 w-20', icon: 'h-10 w-10', emoji: 'text-3xl' },
-  xl: { container: 'h-28 w-28', icon: 'h-14 w-14', emoji: 'text-5xl' },
+  sm: { box: 'h-10 w-10', badge: 'h-5 w-5 text-[0.65rem] -bottom-1 -right-1' },
+  md: { box: 'h-14 w-14', badge: 'h-6 w-6 text-xs -bottom-1 -right-1' },
+  lg: { box: 'h-20 w-20', badge: 'h-8 w-8 text-base -bottom-1 -right-1' },
+  xl: { box: 'h-28 w-28', badge: 'h-10 w-10 text-xl -bottom-1.5 -right-1.5' },
 };
 
+/**
+ * How the app icon looks for a festival: the Calgen mark with the festival's badge on it.
+ * (The real festival artwork ships inside the mobile app; this is a stand-in so admins can tell them apart.)
+ */
 export function LogoPreview({ logoType, size = 'md', className }: LogoPreviewProps) {
   const style = FESTIVAL_STYLES[logoType] ?? FESTIVAL_STYLES.default;
   const dims = SIZE_MAP[size];
-
-  if (logoType === 'default' || !style.emoji) {
-    return (
-      <div
-        className={cn(
-          'flex items-center justify-center rounded-xl',
-          dims.container,
-          className,
-        )}
-      >
-        <LogoMark className={dims.icon} />
-      </div>
-    );
-  }
+  const festive = logoType !== 'default' && !!style.emoji;
 
   return (
-    <div
-      className={cn(
-        'flex items-center justify-center rounded-xl border border-slate-200 bg-white',
-        dims.container,
-        className,
+    <div className={cn('relative inline-flex flex-none', dims.box, className)} title={festive ? `${style.label} logo` : 'Default logo'}>
+      <LogoMark className={cn('h-full w-full rounded-full', festive && 'ring-[3px]', festive && RING[logoType])} />
+      {festive && (
+        <span className={cn('absolute flex items-center justify-center rounded-full border-2 border-white shadow', style.bg, dims.badge)}>
+          {style.emoji}
+        </span>
       )}
-    >
-      <span className={dims.emoji}>{style.emoji}</span>
     </div>
   );
 }
+
+const RING: Record<string, string> = {
+  pongal: 'ring-amber-300',
+  holi: 'ring-pink-300',
+  ramzan: 'ring-emerald-300',
+  deepawali: 'ring-orange-300',
+  christmas: 'ring-red-300',
+  new_year: 'ring-blue-300',
+};
 
 export function getFestivalEmoji(logoType: string): string {
   return FESTIVAL_STYLES[logoType]?.emoji ?? '';

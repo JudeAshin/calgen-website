@@ -49,6 +49,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Avatar } from '@/admin/components/shared/bits';
 
 const PAGE_SIZES = [20, 50, 100];
 
@@ -64,6 +65,53 @@ function formatDateTime(dateStr?: string | null): string {
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+
+// Coloured stripe on the left of each report, by how serious it is.
+const SEVERITY_STRIPE: Record<string, string> = {
+  low: 'border-l-slate-300',
+  medium: 'border-l-sky-400',
+  high: 'border-l-orange-400',
+  critically_high: 'border-l-red-500',
+};
+
+/** One banned user: who, why, and the history of reports that led to the ban. */
+function BanCard({ user, onOpen }: { user: BannedUser; onOpen: () => void }) {
+  const counts = [
+    { label: 'Low', n: user.low_count, color: '#94a3b8' },
+    { label: 'Medium', n: user.medium_count, color: '#38bdf8' },
+    { label: 'High', n: user.high_count, color: '#fb923c' },
+    { label: 'Critical', n: user.critically_high_count, color: '#ef4444' },
+  ];
+  const total = counts.reduce((t, c) => t + c.n, 0);
+  return (
+    <button onClick={onOpen} className="flex flex-col overflow-hidden rounded-2xl border border-red-200 bg-white text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex items-start gap-3 bg-red-50 p-4">
+        <Avatar name={user.name} size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-slate-900">{user.name ?? '—'}</p>
+          <p className="truncate text-xs text-slate-500">{user.email ?? '—'}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${user.role === 'host' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>{user.role === 'host' ? 'Host' : 'Caller'}</span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-white px-2 py-0.5 text-xs font-semibold text-red-700"><Ban className="h-3 w-3" /> Banned</span>
+          </div>
+        </div>
+        {user.banned_by_severity && <SeverityBadge severity={user.banned_by_severity} />}
+      </div>
+      <div className="flex-1 p-4">
+        {user.ban_message && <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">“{user.ban_message}”</p>}
+        <p className="mt-3 text-xs font-medium text-slate-500">{total} report{total === 1 ? '' : 's'} received</p>
+        <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-slate-100">
+          {total > 0 && counts.map((c) => c.n > 0 && <span key={c.label} style={{ width: `${(c.n / total) * 100}%`, background: c.color }} />)}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+          {counts.map((c) => <span key={c.label} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: c.color }} />{c.label} {c.n}</span>)}
+        </div>
+      </div>
+      <p className="border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">Banned since {formatDate(user.created_at)} · updated {formatDate(user.updated_at)}</p>
+    </button>
+  );
 }
 
 type Tab = 'reports' | 'banned';
@@ -110,7 +158,10 @@ export function ReportsContent() {
   // Debounce search
   useEffect(() => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => setDebouncedSearch(search), 400);
+    searchTimer.current = setTimeout(() => {
+      setDebouncedSearch(search);
+      setReportsPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    }, 400);
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
     };
@@ -125,8 +176,9 @@ export function ReportsContent() {
     if (statusFilter) params.status = statusFilter;
     if (directionFilter) params.direction = directionFilter;
     if (severityFilter) params.severity = severityFilter;
+    if (debouncedSearch) params.search = debouncedSearch;
     return params;
-  }, [statusFilter, directionFilter, severityFilter, reportsPagination.page, reportsPagination.limit]);
+  }, [statusFilter, directionFilter, severityFilter, debouncedSearch, reportsPagination.page, reportsPagination.limit]);
 
   // Fetch reports
   const fetchReports = useCallback(async () => {
@@ -135,22 +187,8 @@ export function ReportsContent() {
     setReportsError(null);
     try {
       const res = await reportsService.getReports(reportQuery);
-      let data = res.data ?? [];
-      // Client-side search
-      if (debouncedSearch) {
-        const q = debouncedSearch.toLowerCase();
-        data = data.filter((r) => {
-          const reporter = getReporterInfo(r);
-          const reported = getReportedUser(r);
-          return (
-            r.id.toLowerCase().includes(q) ||
-            (reporter.name?.toLowerCase().includes(q) ?? false) ||
-            (reporter.email?.toLowerCase().includes(q) ?? false) ||
-            (reported?.name?.toLowerCase().includes(q) ?? false) ||
-            (reported?.email?.toLowerCase().includes(q) ?? false)
-          );
-        });
-      }
+      // Search runs on the server, across all pages.
+      const data = res.data ?? [];
       setReports(data);
       setReportsPagination(res.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 0 });
     } catch (err) {
@@ -162,7 +200,7 @@ export function ReportsContent() {
     } finally {
       setReportsLoading(false);
     }
-  }, [isAuthenticated, reportQuery, debouncedSearch]);
+  }, [isAuthenticated, reportQuery]);
 
   // Fetch banned users
   const fetchBannedUsers = useCallback(async () => {
@@ -189,6 +227,28 @@ export function ReportsContent() {
     }
   }, [isAuthenticated, bannedRoleFilter, bannedPagination.page, bannedPagination.limit]);
 
+  // Totals for the summary cards (one small request each, page size 1, reading the total).
+  const [totals, setTotals] = useState<{ open: number; high: number; critical: number; banned: number } | null>(null);
+  const fetchTotals = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [open, high, critical, banned] = await Promise.all([
+        reportsService.getReports({ status: 'open', page: 1, limit: 1 }),
+        reportsService.getReports({ severity: 'high', page: 1, limit: 1 }),
+        reportsService.getReports({ severity: 'critically_high', page: 1, limit: 1 }),
+        reportsService.getBannedUsers({ page: 1, limit: 1 }),
+      ]);
+      setTotals({ open: open.pagination?.total ?? 0, high: high.pagination?.total ?? 0, critical: critical.pagination?.total ?? 0, banned: banned.pagination?.total ?? 0 });
+    } catch {
+      setTotals(null); // fall back to counting the loaded rows
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    fetchTotals();
+  }, [authLoading, isAuthenticated, fetchTotals]);
+
   // Fetch on mount and when filters change
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
@@ -201,6 +261,7 @@ export function ReportsContent() {
   }, [authLoading, isAuthenticated, tab, fetchBannedUsers]);
 
   const handleRefresh = async () => {
+    fetchTotals();
     if (tab === 'reports') {
       await fetchReports();
     } else {
@@ -275,11 +336,11 @@ export function ReportsContent() {
     setBannedDrawerOpen(true);
   };
 
-  // Summary card counts (from currently loaded data)
-  const openCount = useMemo(() => reports.filter((r) => r.status === 'open').length, [reports]);
-  const highCount = useMemo(() => reports.filter((r) => r.severity === 'high').length, [reports]);
-  const criticalCount = useMemo(() => reports.filter((r) => r.severity === 'critically_high').length, [reports]);
-  const bannedCount = bannedUsers.length;
+  // Summary card counts: real totals from the server, not just the rows on this page.
+  const openCount = totals?.open ?? reports.filter((r) => r.status === 'open').length;
+  const highCount = totals?.high ?? reports.filter((r) => r.severity === 'high').length;
+  const criticalCount = totals?.critical ?? reports.filter((r) => r.severity === 'critically_high').length;
+  const bannedCount = totals?.banned ?? bannedUsers.length;
 
   if (authLoading) {
     return (
@@ -313,7 +374,7 @@ export function ReportsContent() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard icon={Flag} label="Open Reports" value={openCount} color="amber" loading={reportsLoading} />
         <SummaryCard icon={AlertTriangle} label="High Severity" value={highCount} color="orange" loading={reportsLoading} />
         <SummaryCard icon={ShieldAlert} label="Critical Reports" value={criticalCount} color="red" loading={reportsLoading} />
@@ -479,7 +540,7 @@ export function ReportsContent() {
                         return (
                           <tr
                             key={report.id}
-                            className="cursor-pointer transition-colors hover:bg-slate-50/70"
+                            className={`cursor-pointer border-l-4 transition-colors hover:bg-slate-50/70 ${SEVERITY_STRIPE[report.severity] ?? 'border-l-slate-200'}`}
                             onClick={() => handleViewReport(report)}
                           >
                             <td className="px-4 py-3">
@@ -533,7 +594,7 @@ export function ReportsContent() {
                   return (
                     <div
                       key={report.id}
-                      className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:bg-slate-50/50"
+                      className={`cursor-pointer rounded-xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm transition-colors hover:bg-slate-50/50 ${SEVERITY_STRIPE[report.severity] ?? ''}`}
                       onClick={() => handleViewReport(report)}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -621,124 +682,8 @@ export function ReportsContent() {
             </div>
           ) : (
             <>
-              {/* Desktop table */}
-              <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase text-slate-500">
-                      <tr>
-                        <th className="px-4 py-3 text-left font-semibold">User</th>
-                        <th className="px-4 py-3 text-left font-semibold">Email</th>
-                        <th className="px-4 py-3 text-left font-semibold">Role</th>
-                        <th className="px-4 py-3 text-left font-semibold">Status</th>
-                        <th className="px-4 py-3 text-left font-semibold">Trigger Severity</th>
-                        <th className="px-4 py-3 text-center font-semibold">Low</th>
-                        <th className="px-4 py-3 text-center font-semibold">Med</th>
-                        <th className="px-4 py-3 text-center font-semibold">High</th>
-                        <th className="px-4 py-3 text-center font-semibold">Critical</th>
-                        <th className="px-4 py-3 text-left font-semibold">Ban Message</th>
-                        <th className="px-4 py-3 text-left font-semibold">Updated</th>
-                        <th className="px-4 py-3 text-left font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {bannedUsers.map((user) => (
-                        <tr
-                          key={user.id}
-                          className="cursor-pointer transition-colors hover:bg-slate-50/70"
-                          onClick={() => handleViewBannedUser(user)}
-                        >
-                          <td className="px-4 py-3">
-                            <p className="text-sm font-medium text-slate-900">{user.name ?? '—'}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-600">{user.email ?? '—'}</td>
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${user.role === 'host' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
-                              {user.role === 'host' ? 'Host' : 'Caller'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                              Banned
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            {user.banned_by_severity ? (
-                              <SeverityBadge severity={user.banned_by_severity} />
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-center text-xs text-slate-600">{user.low_count}</td>
-                          <td className="px-4 py-3 text-center text-xs text-slate-600">{user.medium_count}</td>
-                          <td className="px-4 py-3 text-center text-xs text-slate-600">{user.high_count}</td>
-                          <td className="px-4 py-3 text-center text-xs text-slate-600">{user.critically_high_count}</td>
-                          <td className="px-4 py-3">
-                            <p className="max-w-[200px] truncate text-xs text-slate-500">{user.ban_message ?? '—'}</p>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-500">{formatDate(user.updated_at)}</td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              onClick={() => handleViewBannedUser(user)}
-                              className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              View
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Mobile cards */}
-              <div className="space-y-3 lg:hidden">
-                {bannedUsers.map((user) => (
-                  <div
-                    key={user.id}
-                    className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:bg-slate-50/50"
-                    onClick={() => handleViewBannedUser(user)}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">{user.name ?? '—'}</p>
-                        <p className="truncate text-xs text-slate-400">{user.email ?? '—'}</p>
-                        <div className="mt-1 flex items-center gap-2">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${user.role === 'host' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
-                            {user.role === 'host' ? 'Host' : 'Caller'}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                            Banned
-                          </span>
-                        </div>
-                      </div>
-                      {user.banned_by_severity && <SeverityBadge severity={user.banned_by_severity} />}
-                    </div>
-                    <div className="mt-3 grid grid-cols-4 gap-2 text-center text-xs">
-                      <div>
-                        <p className="text-slate-400">Low</p>
-                        <p className="font-medium text-slate-600">{user.low_count}</p>
-                      </div>
-                      <div>
-                        <p className="text-slate-400">Med</p>
-                        <p className="font-medium text-slate-600">{user.medium_count}</p>
-                      </div>
-                      <div>
-                        <p className="text-slate-400">High</p>
-                        <p className="font-medium text-slate-600">{user.high_count}</p>
-                      </div>
-                      <div>
-                        <p className="text-slate-400">Critical</p>
-                        <p className="font-medium text-slate-600">{user.critically_high_count}</p>
-                      </div>
-                    </div>
-                    <p className="mt-2 text-xs text-slate-400">Updated: {formatDate(user.updated_at)}</p>
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {bannedUsers.map((user) => <BanCard key={user.id} user={user} onOpen={() => handleViewBannedUser(user)} />)}
               </div>
 
               {/* Pagination */}

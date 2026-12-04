@@ -5,6 +5,8 @@ import { X, Ban, ShieldOff, Loader2, Wallet, PhoneCall, Receipt, Star, Phone, Ma
 import type { User, UserDetailResponse } from '@/admin/types/users';
 import { usersService } from '@/admin/services/users-service';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { labelOf } from '@/admin/lib/labels';
+import { CallHistory, MoneyHistory } from '@/admin/components/users/user-history';
 
 interface UserDetailDrawerProps {
   user: User | null;
@@ -21,6 +23,23 @@ function getInitials(name: string): string {
     .slice(0, 2)
     .join('')
     .toUpperCase();
+}
+
+// Same curve as the backend (src/common/constants/level.constants.ts): XP needed to go from level L-1 to L.
+function gapForLevel(level: number): number {
+  const slow = level > 9 && (level - 10) % 5 < 2;
+  return 100 * (level - 1) * (slow ? 3 : 1);
+}
+function thresholdForLevel(level: number): number {
+  let t = 0;
+  for (let l = 2; l <= level; l++) t += gapForLevel(l);
+  return t;
+}
+function levelProgress(level: number, xp: number) {
+  const start = thresholdForLevel(level);
+  const next = thresholdForLevel(level + 1);
+  const pct = next > start ? Math.min(100, Math.max(0, ((xp - start) / (next - start)) * 100)) : 0;
+  return { pct, toNext: Math.max(0, next - xp) };
 }
 
 function formatDate(dateStr?: string): string {
@@ -72,11 +91,15 @@ function VerificationBadge({ status }: { status?: string }) {
   const s = status.toLowerCase();
   const styles: Record<string, string> = {
     approved: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    verified: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    failed: 'border-red-200 bg-red-50 text-red-600',
     pending: 'border-amber-200 bg-amber-50 text-amber-700',
     rejected: 'border-red-200 bg-red-50 text-red-600',
   };
   const icons: Record<string, typeof ShieldCheck> = {
     approved: BadgeCheck,
+    verified: BadgeCheck,
+    failed: X,
     pending: Clock,
     rejected: X,
   };
@@ -84,7 +107,7 @@ function VerificationBadge({ status }: { status?: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${styles[s] ?? 'border-slate-200 bg-slate-100 text-slate-600'}`}>
       <Icon className="h-3 w-3" />
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+      {labelOf(status)}
     </span>
   );
 }
@@ -190,50 +213,53 @@ export function UserDetailDrawer({ user, open, onClose, onChanged }: UserDetailD
           open ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h3 className="text-base font-semibold text-slate-900">User Details</h3>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-5 w-5" />
-          </button>
+        {/* Profile banner */}
+        <div className={`relative overflow-hidden px-5 pb-5 pt-4 text-[#fff] ${isHost ? 'bg-[linear-gradient(135deg,#0ea5e9_0%,#0369a1_55%,#1e3a8a_100%)]' : 'bg-[linear-gradient(135deg,#8b5cf6_0%,#6d28d9_55%,#4c1d95_100%)]'}`}>
+          <div aria-hidden className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-[#fff]/10" />
+          <div className="relative flex items-center justify-between">
+            <span className="rounded-full bg-[#fff]/20 px-2.5 py-0.5 text-xs font-semibold">{isHost ? 'Host' : 'Caller'}</span>
+            <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-[#fff]/80 hover:bg-[#fff]/15 hover:text-[#fff]"><X className="h-5 w-5" /></button>
+          </div>
+          <div className="relative mt-3 flex items-center gap-4">
+            <Avatar className="h-16 w-16 border-2 border-[#fff]/40">
+              {user.photo_url ? <AvatarImage src={user.photo_url} alt={user.name} /> : null}
+              <AvatarFallback className="bg-[#fff]/20 text-lg font-bold text-[#fff]">{getInitials(user.name || '?')}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <h4 className="truncate text-xl font-bold">{user.name}</h4>
+              <p className="truncate text-sm text-[#fff]/80">{user.username ? `@${user.username}` : user.phone ?? ''}</p>
+              <p className="mt-1 text-xs text-[#fff]/75">
+                {user.is_profile_complete ? 'Profile complete' : 'Profile incomplete'}{user.created_at ? ` · joined ${formatDate(user.created_at)}` : ''}
+              </p>
+            </div>
+          </div>
+          {!isHost && (() => {
+            const lp = levelProgress(user.level ?? 1, user.xp ?? 0);
+            return (
+              <div className="relative mt-4">
+                <div className="flex justify-between text-xs font-medium"><span>Level {user.level ?? 1}</span><span className="text-[#fff]/75">{nf.format(user.xp ?? 0)} XP · {nf.format(lp.toNext)} to level {(user.level ?? 1) + 1}</span></div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#fff]/20"><div className="h-full rounded-full bg-[#fde68a]" style={{ width: `${lp.pct}%` }} /></div>
+              </div>
+            );
+          })()}
+          {detail && (
+            <div className="relative mt-4 grid grid-cols-3 gap-2">
+              {[
+                { label: 'Coins', value: nf.format(detail.wallet.coins) },
+                { label: 'Pearls', value: nf.format(detail.wallet.pearls) },
+                { label: 'Earnings', value: `₹${nf.format(detail.wallet.earnings)}` },
+              ].map((t) => (
+                <div key={t.label} className="rounded-xl bg-[#fff]/12 px-3 py-2 text-center ring-1 ring-[#fff]/20">
+                  <p className="text-base font-bold">{t.value}</p>
+                  <p className="text-[0.7rem] text-[#fff]/75">{t.label}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5">
-          {/* Profile section */}
-          <div className="mb-6 flex flex-col items-center text-center">
-            <Avatar className="h-20 w-20 border-2 border-slate-200">
-              {user.photo_url ? (
-                <AvatarImage src={user.photo_url} alt={user.name} />
-              ) : null}
-              <AvatarFallback className="bg-emerald-100 text-lg font-semibold text-emerald-700">
-                {getInitials(user.name || '?')}
-              </AvatarFallback>
-            </Avatar>
-            <h4 className="mt-3 text-lg font-bold text-slate-900">{user.name}</h4>
-            {user.username && <p className="text-sm text-slate-500">@{user.username}</p>}
-            <div className="mt-2 flex items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  isHost
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'bg-purple-50 text-purple-700'
-                }`}
-              >
-                {isHost ? 'Host' : 'Caller'}
-              </span>
-              {user.is_profile_complete !== undefined && (
-                <StatusPill
-                  label={user.is_profile_complete ? 'Profile Complete' : 'Incomplete'}
-                  active={user.is_profile_complete}
-                />
-              )}
-            </div>
-          </div>
-
           {detailError && (
             <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{detailError}</div>
           )}
@@ -314,23 +340,6 @@ export function UserDetailDrawer({ user, open, onClose, onChanged }: UserDetailD
 
           {detail && (
             <>
-              <Section title="Wallet" icon={Wallet}>
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="rounded-lg bg-white p-3">
-                    <p className="text-lg font-bold text-slate-900">{nf.format(detail.wallet.coins)}</p>
-                    <p className="text-xs text-slate-400">Coins</p>
-                  </div>
-                  <div className="rounded-lg bg-white p-3">
-                    <p className="text-lg font-bold text-slate-900">{nf.format(detail.wallet.pearls)}</p>
-                    <p className="text-xs text-slate-400">Pearls</p>
-                  </div>
-                  <div className="rounded-lg bg-white p-3">
-                    <p className="text-lg font-bold text-slate-900">₹{nf.format(detail.wallet.earnings)}</p>
-                    <p className="text-xs text-slate-400">Earnings</p>
-                  </div>
-                </div>
-              </Section>
-
               <Section title="Call activity" icon={PhoneCall}>
                 <div className="grid grid-cols-3 gap-3 text-center">
                   <div className="rounded-lg bg-white p-3">
@@ -348,49 +357,11 @@ export function UserDetailDrawer({ user, open, onClose, onChanged }: UserDetailD
                     <p className="text-xs text-slate-400">{isHost ? 'Earned' : 'Coins spent'}</p>
                   </div>
                 </div>
-                {detail.recent_calls.length > 0 ? (
-                  <ul className="mt-3 divide-y divide-slate-100 rounded-lg bg-white">
-                    {detail.recent_calls.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-700">
-                            {isHost ? c.caller_name || 'Caller' : c.host_name || 'Host'}
-                          </p>
-                          <p className="text-slate-400">{fmtDateTime(c.created_at)}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-medium capitalize text-slate-700">{c.status}</p>
-                          <p className="text-slate-400">{c.billable_minutes} min</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-center text-xs text-slate-400">No calls yet</p>
-                )}
+                <CallHistory userId={user.id} isHost={isHost} />
               </Section>
 
-              <Section title="Recent wallet activity" icon={Receipt}>
-                {detail.recent_wallet_transactions.length > 0 ? (
-                  <ul className="divide-y divide-slate-100 rounded-lg bg-white">
-                    {detail.recent_wallet_transactions.map((t) => {
-                      const credit = CREDIT_TYPES.has(t.type);
-                      return (
-                        <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-700">{t.type.replace(/_/g, ' ').toLowerCase()}</p>
-                            <p className="text-slate-400">{fmtDateTime(t.created_at)}</p>
-                          </div>
-                          <span className={`font-semibold ${credit ? 'text-emerald-600' : 'text-slate-700'}`}>
-                            {credit ? '+' : '−'}{nf.format(t.amount)}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="text-center text-xs text-slate-400">No wallet activity</p>
-                )}
+              <Section title="Money history" icon={Receipt}>
+                <MoneyHistory userId={user.id} />
               </Section>
             </>
           )}

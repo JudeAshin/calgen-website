@@ -1,7 +1,7 @@
 export const SITE = {
     name: 'Calgen',
     tagline: 'Talk to Real People, Any Time',
-    // Replace these placeholders before launch
+    // Brand name is "Calgen"; the website and email domain is caligen.tech.
     appName: 'CALGEN',
     appStoreLink: 'https://apps.apple.com/us/app/calgen/id6792811332',
     playStoreLink: 'https://play.google.com/store/apps/details?id=com.calgen.app',

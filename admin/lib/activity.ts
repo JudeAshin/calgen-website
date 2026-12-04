@@ -109,6 +109,7 @@ export function describeActivity(e: AuditEntry): Activity {
     return { area: 'Coins', text: 'Edited a coin pack', detail: d.price !== undefined ? `₹${d.price} for ${d.coins} coins` : undefined };
   }
   if (path === '/coins/pearl-config') return { area: 'Coins', text: 'Changed pearl conversion settings' };
+  if (path === '/reconciliation/send-alert') return { area: 'Withdrawals', text: 'Sent the reconciliation email' };
 
   if (path === '/ads' && e.method === 'POST') return { area: 'Advertisements', text: 'Created an advertisement', detail: str(d.title) };
   if ((r = m(/^\/ads\/[^/]+\/toggle$/))) return { area: 'Advertisements', text: 'Turned an advertisement on or off' };

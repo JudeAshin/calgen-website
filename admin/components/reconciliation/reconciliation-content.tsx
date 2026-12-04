@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Coins, IndianRupee, Loader2, RefreshCw, Scale, Sparkles, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Coins, IndianRupee, Loader2, Mail, RefreshCw, Scale, Sparkles, TriangleAlert } from 'lucide-react';
 import { adminApi } from '@/admin/services/adminApi';
 import { ErrorBox, GlowStat, PageHead, Pager, errMsg, fmtDate } from '@/admin/components/shared/bits';
 
@@ -24,6 +24,17 @@ export function ReconciliationContent() {
   const [res, setRes] = useState<Res | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sentNote, setSentNote] = useState<string | null>(null);
+
+  const sendTest = async () => {
+    setSending(true); setSentNote(null); setError(null);
+    try {
+      const r = await adminApi<{ sent: boolean; recipients: string[]; reason: string }>('/reconciliation/send-alert', 'POST');
+      setSentNote(r.sent ? `Sent to ${r.recipients.join(', ')}.` : `Not sent: ${r.reason}.`);
+    } catch (e) { setError(errMsg(e, 'Could not send the email')); }
+    finally { setSending(false); }
+  };
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -44,8 +55,19 @@ export function ReconciliationContent() {
       <PageHead
         title="Reconciliation"
         blurb="Every user's balances checked against their full money history. A match means every coin, pearl and rupee is accounted for."
-        actions={<button onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm hover:bg-slate-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Run check again</button>}
+        actions={
+          <>
+            <button onClick={sendTest} disabled={sending} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60">
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Send test email
+            </button>
+            <button onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 shadow-sm hover:bg-slate-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Run check again</button>
+          </>
+        }
       />
+      <p className="-mt-2 text-sm text-slate-500">
+        This check also runs every morning at 8:00 IST and emails Finance and super admins when a balance does not match (and once when everything matches again).
+      </p>
+      {sentNote && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{sentNote}</div>}
 
       {s && (
         totalOff === 0 ? (
